@@ -1,0 +1,18 @@
+{
+    "name": "sipeka/application-tier",
+    "description": "REST API 3-Tier SI-PEKA dengan pola Service dan DAO",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-json": "*",
+        "vlucas/phpdotenv": "^5.6",
+        "textalk/websocket": "^1.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    }
+}
