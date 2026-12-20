@@ -2,7 +2,12 @@
 namespace App\Service;
 
 use App\Dao\KlasemenDao;
+use InvalidArgumentException;
+use PDOException;
 
+/**
+ * Service untuk logika bisnis dan kalkulasi poin Klasemen.
+ */
 class KlasemenService extends BaseService {
     public function __construct() {
         $this->dao = new KlasemenDao();
@@ -18,23 +23,43 @@ class KlasemenService extends BaseService {
     }
 
     public function create(array $data): int {
+        $this->validatePayload($data);
         $data = $this->computePoinIfMissing($data);
-        $id = $this->dao->insert($data);
+
+        try {
+            $id = $this->dao->insert($data);
+        } catch (PDOException $e) {
+            error_log('[KlasemenService::create] ' . $e->getMessage());
+            throw $e;
+        }
+
         $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
         return $id;
     }
 
     public function update(int $id, array $data): bool {
+        if ($id <= 0) {
+            throw new InvalidArgumentException('ID klasemen harus lebih besar dari 0');
+        }
         $existing = $this->dao->findById($id);
         if (!$existing) {
             return false;
         }
+
         $merged = array_merge($existing, $data);
         if (!array_key_exists('poin', $data) && array_key_exists('menang', $data)) {
             unset($merged['poin']);
         }
+        $this->validatePayload($merged);
         $merged = $this->computePoinIfMissing($merged);
-        $ok = $this->dao->update($id, $merged);
+
+        try {
+            $ok = $this->dao->update($id, $merged);
+        } catch (PDOException $e) {
+            error_log('[KlasemenService::update] ' . $e->getMessage());
+            throw $e;
+        }
+
         if ($ok) {
             $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
         }
@@ -42,14 +67,38 @@ class KlasemenService extends BaseService {
     }
 
     public function delete(int $id): bool {
+        if ($id <= 0) {
+            throw new InvalidArgumentException('ID klasemen harus lebih besar dari 0');
+        }
         if (!$this->dao->findById($id)) {
             return false;
         }
-        $ok = $this->dao->delete($id);
+
+        try {
+            $ok = $this->dao->delete($id);
+        } catch (PDOException $e) {
+            error_log('[KlasemenService::delete] ' . $e->getMessage());
+            throw $e;
+        }
+
         if ($ok) {
             $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
+    }
+
+    private function validatePayload(array $data): void {
+        if (!isset($data['id_fase']) || !is_numeric($data['id_fase']) || (int) $data['id_fase'] <= 0) {
+            throw new InvalidArgumentException('ID fase wajib diisi dan harus berupa angka positif');
+        }
+        if (!isset($data['id_tim']) || !is_numeric($data['id_tim']) || (int) $data['id_tim'] <= 0) {
+            throw new InvalidArgumentException('ID tim wajib diisi dan harus berupa angka positif');
+        }
+        foreach (['main', 'menang', 'kalah', 'game_win', 'game_lose', 'poin'] as $field) {
+            if (isset($data[$field]) && $data[$field] !== '' && (int) $data[$field] < 0) {
+                throw new InvalidArgumentException("Nilai {$field} tidak boleh negatif");
+            }
+        }
     }
 
     private function computePoinIfMissing(array $data): array {

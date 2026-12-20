@@ -1,6 +1,9 @@
 <?php
 namespace App\Dao;
 
+/**
+ * DAO untuk akses data tabel fase_kompetisi.
+ */
 class FaseKompetisiDao extends BaseDao {
     protected string $table = 'fase_kompetisi';
 

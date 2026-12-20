@@ -1,6 +1,9 @@
 <?php
 namespace App\Dao;
 
+/**
+ * DAO untuk akses data tabel klasemen dan pengambilan aturan poin turnamen.
+ */
 class KlasemenDao extends BaseDao {
     protected string $table = 'klasemen';
 
