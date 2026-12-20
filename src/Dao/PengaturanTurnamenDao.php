@@ -1,6 +1,12 @@
 <?php
 namespace App\Dao;
 
+use PDOException;
+use Throwable;
+
+/**
+ * DAO untuk akses data tabel pengaturan_turnamen dan relasi cabang game / fase default.
+ */
 class PengaturanTurnamenDao extends BaseDao {
     protected string $table = 'pengaturan_turnamen';
 
@@ -113,10 +119,17 @@ class PengaturanTurnamenDao extends BaseDao {
                 $this->db->commit();
             }
             return $turnamenId;
-        } catch (\Throwable $e) {
+        } catch (PDOException $e) {
             if ($startedTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
+            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
+            throw $e;
+        } catch (Throwable $e) {
+            if ($startedTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
             throw $e;
         }
     }
@@ -174,10 +187,17 @@ class PengaturanTurnamenDao extends BaseDao {
                 $this->db->commit();
             }
             return $ok;
-        } catch (\Throwable $e) {
+        } catch (PDOException $e) {
             if ($startedTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
+            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
+            throw $e;
+        } catch (Throwable $e) {
+            if ($startedTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
             throw $e;
         }
     }
