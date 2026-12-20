@@ -1,6 +1,9 @@
 <?php
 namespace App\Dao;
 
+/**
+ * DAO untuk akses data tabel pertandingan dengan dukungan pagination untuk dataset besar.
+ */
 class PertandinganDao extends BaseDao {
     protected string $table = 'pertandingan';
 
