@@ -1,16 +1,49 @@
 <?php
 namespace App\Service;
 
+use App\Contract\CrudRepositoryInterface;
+use App\Contract\CrudServiceInterface;
+use App\Dao\FaseKompetisiDao;
+use App\Dao\KlasemenDao;
 use App\Dao\PengaturanTurnamenDao;
+use App\Dao\PertandinganDao;
 use InvalidArgumentException;
 use PDOException;
+use Throwable;
 
 /**
- * Service untuk logika bisnis dan validasi Pengaturan Turnamen.
+ * Service untuk logika bisnis, validasi, dan orkestrasi transaksi Pengaturan Turnamen.
  */
-class PengaturanTurnamenService extends BaseService {
-    public function __construct() {
-        $this->dao = new PengaturanTurnamenDao();
+class PengaturanTurnamenService extends BaseService implements CrudServiceInterface {
+    private const DEFAULT_FASES = [
+        [
+            'nama_fase' => 'Regular Season (Liga)',
+            'tipe_fase' => 'LIGA',
+            'urutan'    => 1,
+            'status'    => 'BELUM_MULAI',
+        ],
+        [
+            'nama_fase' => 'Playoffs (Upper & Lower Bracket)',
+            'tipe_fase' => 'KNOCKOUT',
+            'urutan'    => 2,
+            'status'    => 'BELUM_MULAI',
+        ],
+    ];
+
+    private FaseKompetisiDao $faseDao;
+    private KlasemenDao $klasemenDao;
+    private PertandinganDao $pertandinganDao;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?FaseKompetisiDao $faseDao = null,
+        ?KlasemenDao $klasemenDao = null,
+        ?PertandinganDao $pertandinganDao = null
+    ) {
+        $this->dao = $dao ?? new PengaturanTurnamenDao();
+        $this->faseDao = $faseDao ?? new FaseKompetisiDao();
+        $this->klasemenDao = $klasemenDao ?? new KlasemenDao();
+        $this->pertandinganDao = $pertandinganDao ?? new PertandinganDao();
     }
 
     public function getAll(int $limit = 100, int $offset = 0, ?int $idGame = null): array {
@@ -21,26 +54,55 @@ class PengaturanTurnamenService extends BaseService {
         return $this->dao->findFirstId();
     }
 
-    public function create(array $data): int {
+    public function create(array $data, ?array $defaultFases = null): int {
         $this->validatePayload($data);
+        $fases = $defaultFases ?? self::DEFAULT_FASES;
+        $idGame = (int) ($data['id_game'] ?? $data['id_cabang']);
+
+        $this->dao->beginTransaction();
         try {
-            $id = $this->dao->insert($data);
+            $turnamenId = $this->dao->insert($data);
+
+            $ligaFaseId = null;
+            foreach ($fases as $fase) {
+                $faseId = $this->faseDao->insert([
+                    'id_turnamen' => $turnamenId,
+                    'nama_fase'   => $fase['nama_fase'],
+                    'tipe_fase'   => $fase['tipe_fase'],
+                    'urutan'      => $fase['urutan'] ?? 1,
+                    'status'      => $fase['status'] ?? 'BELUM_MULAI',
+                ]);
+                if (strtoupper((string) $fase['tipe_fase']) === 'LIGA' && $ligaFaseId === null) {
+                    $ligaFaseId = $faseId;
+                }
+            }
+
+            if ($ligaFaseId !== null) {
+                $this->klasemenDao->seedByGameForFase($ligaFaseId, $idGame);
+            }
+
+            $this->dao->commit();
         } catch (PDOException $e) {
+            $this->dao->rollBack();
+            error_log('[PengaturanTurnamenService::create] ' . $e->getMessage());
+            throw $e;
+        } catch (Throwable $e) {
+            $this->dao->rollBack();
             error_log('[PengaturanTurnamenService::create] ' . $e->getMessage());
             throw $e;
         }
 
-        $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
-        $this->broadcastRealtime('FASE_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $id]);
-        $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $id]);
-        return $id;
+        $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'CREATE', 'id' => $turnamenId]);
+        $this->broadcastRealtime('FASE_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+        $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+        return $turnamenId;
     }
 
     public function hasPertandingan(int $id): bool {
         if ($id <= 0) {
-            throw new InvalidArgumentException('ID pengaturan turnamen harus lebih besar dari 0');
+            return false;
         }
-        return $this->dao->hasPertandingan($id);
+        return $this->pertandinganDao->existsByTurnamen($id);
     }
 
     public function update(int $id, array $data): bool {
@@ -69,16 +131,22 @@ class PengaturanTurnamenService extends BaseService {
     }
 
     public function delete(int $id): bool {
-        if ($id <= 0) {
-            throw new InvalidArgumentException('ID pengaturan turnamen harus lebih besar dari 0');
-        }
-        if (!$this->dao->findById($id)) {
+        if ($id <= 0 || !$this->dao->findById($id)) {
             return false;
         }
 
+        $this->dao->beginTransaction();
         try {
+            $this->klasemenDao->deleteByTurnamen($id);
+            $this->faseDao->deleteByTurnamen($id);
             $ok = $this->dao->delete($id);
+            $this->dao->commit();
         } catch (PDOException $e) {
+            $this->dao->rollBack();
+            error_log('[PengaturanTurnamenService::delete] ' . $e->getMessage());
+            throw $e;
+        } catch (Throwable $e) {
+            $this->dao->rollBack();
             error_log('[PengaturanTurnamenService::delete] ' . $e->getMessage());
             throw $e;
         }

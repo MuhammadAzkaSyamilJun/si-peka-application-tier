@@ -1,17 +1,18 @@
 <?php
 namespace App\Controller;
 
+use App\Contract\CrudServiceInterface;
 use App\Core\Request;
 use App\Core\Response;
 use App\Service\PertandinganService;
+use InvalidArgumentException;
 use PDOException;
 
 class PertandinganController {
-    private PertandinganService $service;
-    private const VALID_STATUS = ['TERJADWAL', 'LIVE', 'SELESAI'];
+    private CrudServiceInterface $service;
 
-    public function __construct() {
-        $this->service = new PertandinganService();
+    public function __construct(?CrudServiceInterface $service = null) {
+        $this->service = $service ?? new PertandinganService();
     }
 
     public function index(): void {
@@ -44,10 +45,11 @@ class PertandinganController {
 
     public function store(): void {
         $data = Request::jsonBody();
-        $this->validatePayload($data);
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Pertandingan berhasil ditambahkan', ['id' => $id, 'id_pertandingan' => $id], 201);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menambahkan pertandingan');
         }
@@ -60,15 +62,15 @@ class PertandinganController {
             Response::json(false, 'ID pertandingan wajib diisi', null, 400);
         }
 
-        $existing = $this->service->getById($resolvedId);
-        if (!$existing) {
+        if (!$this->service->getById($resolvedId)) {
             Response::json(false, 'Data pertandingan tidak ditemukan', null, 404);
         }
 
-        $this->validatePayload(array_merge($existing, $data));
         try {
             $this->service->update($resolvedId, $data);
             Response::json(true, 'Pertandingan berhasil diperbarui', ['id' => $resolvedId, 'id_pertandingan' => $resolvedId]);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui pertandingan');
         }
@@ -87,27 +89,6 @@ class PertandinganController {
             Response::json(true, 'Pertandingan berhasil dihapus');
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menghapus pertandingan');
-        }
-    }
-
-    private function validatePayload(array $data): void {
-        if (
-            empty($data['id_fase']) ||
-            empty(trim((string) ($data['kode_match'] ?? ''))) ||
-            empty(trim((string) ($data['babak'] ?? ''))) ||
-            empty($data['tanggal']) ||
-            empty($data['waktu']) ||
-            empty($data['id_tim_a']) ||
-            empty($data['id_tim_b'])
-        ) {
-            Response::json(false, 'ID fase, kode match, babak, tanggal, waktu, dan kedua tim wajib diisi', null, 400);
-        }
-        if ((int) $data['id_tim_a'] === (int) $data['id_tim_b']) {
-            Response::json(false, 'Tim A dan Tim B tidak boleh sama', null, 400);
-        }
-        $status = strtoupper((string) ($data['status_match'] ?? 'TERJADWAL'));
-        if (!in_array($status, self::VALID_STATUS, true)) {
-            Response::json(false, 'Status match harus TERJADWAL, LIVE, atau SELESAI', null, 400);
         }
     }
 }

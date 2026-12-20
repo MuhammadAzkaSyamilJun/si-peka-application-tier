@@ -1,16 +1,18 @@
 <?php
 namespace App\Controller;
 
+use App\Contract\CrudServiceInterface;
 use App\Core\Request;
 use App\Core\Response;
 use App\Service\KlasemenService;
+use InvalidArgumentException;
 use PDOException;
 
 class KlasemenController {
-    private KlasemenService $service;
+    private CrudServiceInterface $service;
 
-    public function __construct() {
-        $this->service = new KlasemenService();
+    public function __construct(?CrudServiceInterface $service = null) {
+        $this->service = $service ?? new KlasemenService();
     }
 
     public function index(): void {
@@ -36,12 +38,11 @@ class KlasemenController {
 
     public function store(): void {
         $data = Request::jsonBody();
-        if (empty($data['id_fase']) || empty($data['id_tim'])) {
-            Response::json(false, 'ID fase dan ID tim wajib diisi', null, 400);
-        }
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Data klasemen berhasil ditambahkan', ['id' => $id, 'id_klasemen' => $id], 201);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menambahkan data klasemen');
         }
@@ -54,18 +55,15 @@ class KlasemenController {
             Response::json(false, 'ID klasemen wajib diisi', null, 400);
         }
 
-        $existing = $this->service->getById($resolvedId);
-        if (!$existing) {
+        if (!$this->service->getById($resolvedId)) {
             Response::json(false, 'Data klasemen tidak ditemukan', null, 404);
         }
 
-        $merged = array_merge($existing, $data);
-        if (empty($merged['id_fase']) || empty($merged['id_tim'])) {
-            Response::json(false, 'ID fase dan ID tim wajib diisi', null, 400);
-        }
         try {
             $this->service->update($resolvedId, $data);
             Response::json(true, 'Data klasemen berhasil diperbarui', ['id' => $resolvedId, 'id_klasemen' => $resolvedId]);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui data klasemen');
         }

@@ -1,13 +1,12 @@
 <?php
 namespace App\Dao;
 
-use PDOException;
-use Throwable;
+use App\Contract\CrudRepositoryInterface;
 
 /**
- * DAO untuk akses data tabel pengaturan_turnamen dan relasi cabang game / fase default.
+ * DAO untuk akses data tabel pengaturan_turnamen (SRP: khusus tabel pengaturan_turnamen).
  */
-class PengaturanTurnamenDao extends BaseDao {
+class PengaturanTurnamenDao extends BaseDao implements CrudRepositoryInterface {
     protected string $table = 'pengaturan_turnamen';
 
     private const BASE_SELECT = "SELECT pt.id AS id_pengaturan, pt.*,
@@ -54,95 +53,12 @@ class PengaturanTurnamenDao extends BaseDao {
     }
 
     public function insert(array $data): int {
-        $startedTransaction = !$this->db->inTransaction();
-        if ($startedTransaction) {
-            $this->db->beginTransaction();
-        }
-        try {
-            $sql = "INSERT INTO pengaturan_turnamen
-                    (id_game, nama_turnamen, poin_menang, poin_seri, poin_kalah, bo_liga, bo_playoff, top_lolos_playoff, ws_host, ws_port)
-                    VALUES (:id_game, :nama_turnamen, :poin_menang, :poin_seri, :poin_kalah, :bo_liga, :bo_playoff, :top_lolos_playoff, :ws_host, :ws_port)";
-            $params = $this->buildWriteParams($data);
-            $stmt = $this->db->prepare($sql);
-            $stmt->execute($params);
-            $turnamenId = (int) $this->db->lastInsertId();
-
-            $faseStmt = $this->db->prepare(
-                "INSERT INTO fase_kompetisi (id_turnamen, nama_fase, tipe_fase, urutan, status)
-                 VALUES (:id_turnamen, :nama_fase, :tipe_fase, :urutan, :status)"
-            );
-            $defaultFases = [
-                [
-                    'nama_fase' => 'Regular Season (Liga)',
-                    'tipe_fase' => 'LIGA',
-                    'urutan'    => 1,
-                    'status'    => 'BELUM_MULAI',
-                ],
-                [
-                    'nama_fase' => 'Playoffs (Upper & Lower Bracket)',
-                    'tipe_fase' => 'KNOCKOUT',
-                    'urutan'    => 2,
-                    'status'    => 'BELUM_MULAI',
-                ],
-            ];
-
-            $ligaFaseId = null;
-            foreach ($defaultFases as $fase) {
-                $faseStmt->execute([
-                    ':id_turnamen' => $turnamenId,
-                    ':nama_fase'   => $fase['nama_fase'],
-                    ':tipe_fase'   => $fase['tipe_fase'],
-                    ':urutan'      => $fase['urutan'],
-                    ':status'      => $fase['status'],
-                ]);
-                if ($fase['tipe_fase'] === 'LIGA') {
-                    $ligaFaseId = (int) $this->db->lastInsertId();
-                }
-            }
-
-            // Seed active teams of the selected game into initial standings so the new tournament
-            // is visible in GET /api/klasemen even before any matches are scheduled.
-            if ($ligaFaseId !== null) {
-                $seedStmt = $this->db->prepare(
-                    "INSERT INTO klasemen (id_fase, id_tim, main, menang, kalah, game_win, game_lose, poin)
-                     SELECT :id_fase, t.id, 0, 0, 0, 0, 0, 0
-                     FROM tim t
-                     WHERE t.id_game = :id_game AND t.active = 1"
-                );
-                $seedStmt->execute([
-                    ':id_fase' => $ligaFaseId,
-                    ':id_game' => $params[':id_game'],
-                ]);
-            }
-
-            if ($startedTransaction) {
-                $this->db->commit();
-            }
-            return $turnamenId;
-        } catch (PDOException $e) {
-            if ($startedTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
-            throw $e;
-        } catch (Throwable $e) {
-            if ($startedTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
-            throw $e;
-        }
-    }
-
-    public function hasPertandingan(int $idTurnamen): bool {
-        $sql = "SELECT 1
-                FROM pertandingan p
-                JOIN fase_kompetisi fk ON p.id_fase = fk.id
-                WHERE fk.id_turnamen = :id_turnamen
-                LIMIT 1";
+        $sql = "INSERT INTO pengaturan_turnamen
+                (id_game, nama_turnamen, poin_menang, poin_seri, poin_kalah, bo_liga, bo_playoff, top_lolos_playoff, ws_host, ws_port)
+                VALUES (:id_game, :nama_turnamen, :poin_menang, :poin_seri, :poin_kalah, :bo_liga, :bo_playoff, :top_lolos_playoff, :ws_host, :ws_port)";
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([':id_turnamen' => $idTurnamen]);
-        return (bool) $stmt->fetchColumn();
+        $stmt->execute($this->buildWriteParams($data));
+        return (int) $this->db->lastInsertId();
     }
 
     public function update(int $id, array $data): bool {
@@ -162,44 +78,6 @@ class PengaturanTurnamenDao extends BaseDao {
         $params[':id'] = $id;
         $stmt = $this->db->prepare($sql);
         return $stmt->execute($params);
-    }
-
-    public function delete(int $id): bool {
-        $startedTransaction = !$this->db->inTransaction();
-        if ($startedTransaction) {
-            $this->db->beginTransaction();
-        }
-        try {
-            $delKlasemen = $this->db->prepare(
-                "DELETE k FROM klasemen k
-                 JOIN fase_kompetisi fk ON k.id_fase = fk.id
-                 WHERE fk.id_turnamen = :id_turnamen"
-            );
-            $delKlasemen->execute([':id_turnamen' => $id]);
-
-            $delFase = $this->db->prepare("DELETE FROM fase_kompetisi WHERE id_turnamen = :id_turnamen");
-            $delFase->execute([':id_turnamen' => $id]);
-
-            $stmt = $this->db->prepare("DELETE FROM {$this->table} WHERE id = :id");
-            $ok = $stmt->execute([':id' => $id]);
-
-            if ($startedTransaction) {
-                $this->db->commit();
-            }
-            return $ok;
-        } catch (PDOException $e) {
-            if ($startedTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
-            throw $e;
-        } catch (Throwable $e) {
-            if ($startedTransaction && $this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            error_log('[PengaturanTurnamenDao::insert] ' . $e->getMessage());
-            throw $e;
-        }
     }
 
     private function buildWriteParams(array $data): array {

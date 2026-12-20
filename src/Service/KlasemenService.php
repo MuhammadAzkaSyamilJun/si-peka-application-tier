@@ -1,6 +1,8 @@
 <?php
 namespace App\Service;
 
+use App\Contract\CrudRepositoryInterface;
+use App\Contract\CrudServiceInterface;
 use App\Dao\KlasemenDao;
 use InvalidArgumentException;
 use PDOException;
@@ -8,9 +10,9 @@ use PDOException;
 /**
  * Service untuk logika bisnis dan kalkulasi poin Klasemen.
  */
-class KlasemenService extends BaseService {
-    public function __construct() {
-        $this->dao = new KlasemenDao();
+class KlasemenService extends BaseService implements CrudServiceInterface {
+    public function __construct(?CrudRepositoryInterface $dao = null) {
+        $this->dao = $dao ?? new KlasemenDao();
     }
 
     public function getAll(
@@ -67,10 +69,7 @@ class KlasemenService extends BaseService {
     }
 
     public function delete(int $id): bool {
-        if ($id <= 0) {
-            throw new InvalidArgumentException('ID klasemen harus lebih besar dari 0');
-        }
-        if (!$this->dao->findById($id)) {
+        if ($id <= 0 || !$this->dao->findById($id)) {
             return false;
         }
 
