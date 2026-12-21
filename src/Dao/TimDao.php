@@ -62,15 +62,7 @@ class TimDao extends BaseDao {
         $sql = "INSERT INTO tim (id_game, nama_tim, singkatan_tim, kapten, kontak, status_bayar, active)
                 VALUES (:id_game, :nama_tim, :singkatan_tim, :kapten, :kontak, :status_bayar, :active)";
         $stmt = $this->db->prepare($sql);
-        $stmt->execute([
-            ':id_game'       => (int) ($data['id_cabang'] ?? $data['id_game']),
-            ':nama_tim'      => $data['nama_tim'],
-            ':singkatan_tim' => strtoupper((string) ($data['tag'] ?? $data['singkatan_tim'])),
-            ':kapten'        => $data['nama_kapten'] ?? $data['kapten'],
-            ':kontak'        => $data['kontak'],
-            ':status_bayar'  => strtoupper((string) ($data['status_bayar'] ?? 'BELUM_LUNAS')),
-            ':active'        => isset($data['active']) ? (int) (bool) $data['active'] : 1
-        ]);
+        $stmt->execute($this->normalizePayload($data));
         return (int) $this->db->lastInsertId();
     }
 
@@ -79,9 +71,14 @@ class TimDao extends BaseDao {
                 SET id_game = :id_game, nama_tim = :nama_tim, singkatan_tim = :singkatan_tim,
                     kapten = :kapten, kontak = :kontak, status_bayar = :status_bayar, active = :active
                 WHERE id = :id";
+        $params = $this->normalizePayload($data);
+        $params[':id'] = $id;
         $stmt = $this->db->prepare($sql);
-        return $stmt->execute([
-            ':id'            => $id,
+        return $stmt->execute($params);
+    }
+
+    private function normalizePayload(array $data): array {
+        return [
             ':id_game'       => (int) ($data['id_cabang'] ?? $data['id_game']),
             ':nama_tim'      => $data['nama_tim'],
             ':singkatan_tim' => strtoupper((string) ($data['tag'] ?? $data['singkatan_tim'])),
@@ -89,6 +86,6 @@ class TimDao extends BaseDao {
             ':kontak'        => $data['kontak'],
             ':status_bayar'  => strtoupper((string) ($data['status_bayar'] ?? 'BELUM_LUNAS')),
             ':active'        => isset($data['active']) ? (int) (bool) $data['active'] : 1
-        ]);
+        ];
     }
 }

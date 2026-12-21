@@ -9,8 +9,8 @@ use PDOException;
 class PemainController {
     private PemainService $service;
 
-    public function __construct() {
-        $this->service = new PemainService();
+    public function __construct(?PemainService $service = null) {
+        $this->service = $service ?? new PemainService();
     }
 
     public function index(): void {
@@ -30,9 +30,7 @@ class PemainController {
 
     public function store(): void {
         $data = Request::json();
-        if (empty($data['id_tim']) || empty(trim((string) ($data['nickname'] ?? ''))) || empty(trim((string) ($data['nama_lengkap'] ?? ''))) || empty(trim((string) ($data['role_ingame'] ?? '')))) {
-            Response::json(false, 'ID tim, nickname, nama lengkap, dan role in-game wajib diisi', null, 400);
-        }
+        $this->validateInput($data);
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Pemain berhasil ditambahkan', ['id' => $id, 'id_pemain' => $id], 201);
@@ -53,14 +51,23 @@ class PemainController {
         } elseif (isset($input['is_inti']) && !isset($input['status_pemain'])) {
             unset($data['status_pemain']);
         }
-        if (empty($data['id_tim']) || empty(trim((string) ($data['nickname'] ?? ''))) || empty(trim((string) ($data['nama_lengkap'] ?? ''))) || empty(trim((string) ($data['role_ingame'] ?? '')))) {
-            Response::json(false, 'ID tim, nickname, nama lengkap, dan role in-game wajib diisi', null, 400);
-        }
+        $this->validateInput($data);
         try {
             $this->service->update($id, $data);
             Response::json(true, 'Pemain berhasil diperbarui', ['id' => $id, 'id_pemain' => $id]);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui pemain');
+        }
+    }
+
+    private function validateInput(array $data): void {
+        if (
+            empty($data['id_tim'])
+            || empty(trim((string) ($data['nickname'] ?? '')))
+            || empty(trim((string) ($data['nama_lengkap'] ?? '')))
+            || empty(trim((string) ($data['role_ingame'] ?? '')))
+        ) {
+            Response::json(false, 'ID tim, nickname, nama lengkap, dan role in-game wajib diisi', null, 400);
         }
     }
 

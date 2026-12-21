@@ -4,8 +4,8 @@ namespace App\Service;
 use App\Dao\TimDao;
 
 class TimService extends BaseService {
-    public function __construct() {
-        $this->dao = new TimDao();
+    public function __construct(?TimDao $dao = null) {
+        $this->dao = $dao ?? new TimDao();
     }
 
     public function getAll(int $limit = 500, int $offset = 0, ?string $search = null): array {

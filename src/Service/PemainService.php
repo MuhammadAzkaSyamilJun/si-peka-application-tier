@@ -4,8 +4,8 @@ namespace App\Service;
 use App\Dao\PemainDao;
 
 class PemainService extends BaseService {
-    public function __construct() {
-        $this->dao = new PemainDao();
+    public function __construct(?PemainDao $dao = null) {
+        $this->dao = $dao ?? new PemainDao();
     }
 
     public function getAll(int $limit = 500, int $offset = 0, ?string $search = null): array {
