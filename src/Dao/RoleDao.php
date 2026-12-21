@@ -8,7 +8,9 @@ class RoleDao extends BaseDao {
         $sql = "SELECT id AS id_role, id, nama_role, akses_kas, deskripsi
                 FROM role
                 ORDER BY id ASC";
-        return $this->db->query($sql)->fetchAll();
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
     public function findById(int $id): ?array {

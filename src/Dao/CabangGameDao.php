@@ -8,7 +8,9 @@ class CabangGameDao extends BaseDao {
         $sql = "SELECT id AS id_cabang, id, nama_game, singkatan, ukuran_tim_inti, biaya_registrasi, active
                 FROM cabang_game
                 ORDER BY id ASC";
-        return $this->db->query($sql)->fetchAll();
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
     public function findById(int $id): ?array {
