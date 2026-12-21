@@ -52,6 +52,7 @@ class UserController {
         }
         $nama = trim((string) ($input['nama_lengkap'] ?? $input['nama'] ?? $existing['nama'] ?? ''));
         $data['nama'] = $nama;
+        $data['nama_lengkap'] = $nama;
         if (empty($data['id_role']) || empty(trim((string) ($data['username'] ?? ''))) || $nama === '') {
             Response::json(false, 'Role, username, dan nama lengkap wajib diisi', null, 400);
         }

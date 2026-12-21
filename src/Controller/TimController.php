@@ -49,8 +49,11 @@ class TimController {
         $input = Request::json();
         $data = array_merge($existing, $input);
         $data['id_game'] = $input['id_cabang'] ?? $input['id_game'] ?? $existing['id_game'];
+        $data['id_cabang'] = $data['id_game'];
         $data['singkatan_tim'] = trim((string) ($input['tag'] ?? $input['singkatan_tim'] ?? $existing['singkatan_tim'] ?? ''));
+        $data['tag'] = $data['singkatan_tim'];
         $data['kapten'] = trim((string) ($input['nama_kapten'] ?? $input['kapten'] ?? $existing['kapten'] ?? ''));
+        $data['nama_kapten'] = $data['kapten'];
         if (empty($data['id_game']) || empty(trim((string) ($data['nama_tim'] ?? ''))) || $data['singkatan_tim'] === '' || $data['kapten'] === '' || empty(trim((string) ($data['kontak'] ?? '')))) {
             Response::json(false, 'Cabang game, nama tim, singkatan tim, kapten, dan kontak wajib diisi', null, 400);
         }
