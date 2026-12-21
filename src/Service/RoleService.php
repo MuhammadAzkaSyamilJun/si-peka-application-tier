@@ -9,20 +9,30 @@ class RoleService extends BaseService {
     }
 
     public function create(array $data): int {
-        return $this->dao->insert($data);
+        $id = $this->dao->insert($data);
+        $this->broadcastRealtime('role:created', $this->dao->findById($id) ?? ['id' => $id]);
+        return $id;
     }
 
     public function update(int $id, array $data): bool {
         if (!$this->dao->findById($id)) {
             return false;
         }
-        return $this->dao->update($id, $data);
+        $ok = $this->dao->update($id, $data);
+        if ($ok) {
+            $this->broadcastRealtime('role:updated', $this->dao->findById($id) ?? ['id' => $id]);
+        }
+        return $ok;
     }
 
     public function delete(int $id): bool {
         if (!$this->dao->findById($id)) {
             return false;
         }
-        return $this->dao->delete($id);
+        $ok = $this->dao->delete($id);
+        if ($ok) {
+            $this->broadcastRealtime('role:deleted', ['id' => $id]);
+        }
+        return $ok;
     }
 }

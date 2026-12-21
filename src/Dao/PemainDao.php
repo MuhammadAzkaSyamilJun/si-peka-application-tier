@@ -4,6 +4,10 @@ namespace App\Dao;
 class PemainDao extends BaseDao {
     protected string $table = 'pemain';
 
+    public function findAll(): array {
+        return $this->findAllDetailed();
+    }
+
     public function findAllDetailed(): array {
         $sql = "SELECT p.id AS id_pemain, p.id, p.id_tim, t.nama_tim, t.singkatan_tim,
                        p.nickname, p.nama_lengkap, p.role_ingame,
@@ -12,7 +16,9 @@ class PemainDao extends BaseDao {
                 FROM pemain p
                 LEFT JOIN tim t ON p.id_tim = t.id
                 ORDER BY p.id ASC";
-        return $this->db->query($sql)->fetchAll();
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
     public function findById(int $id): ?array {

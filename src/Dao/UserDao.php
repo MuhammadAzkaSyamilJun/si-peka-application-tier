@@ -8,16 +8,20 @@ class UserDao extends BaseDao {
         return $this->findAllDetailed();
     }
 
+    public function search(string $keyword): array {
+        return $this->findAllDetailed($keyword);
+    }
+
     public function findAllDetailed(?string $keyword = null): array {
         $where = '';
         $params = [];
         if ($keyword !== null && trim($keyword) !== '') {
             $needle = '%' . trim($keyword) . '%';
-            $where = "WHERE u.username LIKE :q1 OR u.nama LIKE :q2 OR r.nama_role LIKE :q3";
-            $params = [':q1' => $needle, ':q2' => $needle, ':q3' => $needle];
+            $where = "WHERE u.username LIKE :q1 OR u.nama LIKE :q2 OR u.email LIKE :q3 OR r.nama_role LIKE :q4";
+            $params = [':q1' => $needle, ':q2' => $needle, ':q3' => $needle, ':q4' => $needle];
         }
         $sql = "SELECT u.id AS id_user, u.id, u.id_role, r.nama_role, r.akses_kas,
-                       u.username, u.nama AS nama_lengkap, u.nama, u.active
+                       u.username, u.nama AS nama_lengkap, u.nama, u.email, u.active
                 FROM user u
                 LEFT JOIN role r ON u.id_role = r.id
                 {$where}
@@ -29,7 +33,7 @@ class UserDao extends BaseDao {
 
     public function findById(int $id): ?array {
         $sql = "SELECT u.id AS id_user, u.id, u.id_role, r.nama_role, r.akses_kas,
-                       u.username, u.nama AS nama_lengkap, u.nama, u.active
+                       u.username, u.nama AS nama_lengkap, u.nama, u.email, u.active
                 FROM user u
                 LEFT JOIN role r ON u.id_role = r.id
                 WHERE u.id = :id";
@@ -45,14 +49,15 @@ class UserDao extends BaseDao {
         $passwordHash = ($algo !== null && $algo !== 0) ? $rawPass : password_hash($rawPass, PASSWORD_BCRYPT);
         $nama = $data['nama_lengkap'] ?? $data['nama'] ?? '';
 
-        $sql = "INSERT INTO user (id_role, username, password, nama, active)
-                VALUES (:id_role, :username, :password, :nama, :active)";
+        $sql = "INSERT INTO user (id_role, username, password, nama, email, active)
+                VALUES (:id_role, :username, :password, :nama, :email, :active)";
         $stmt = $this->db->prepare($sql);
         $stmt->execute([
             ':id_role'  => (int) $data['id_role'],
             ':username' => $data['username'],
             ':password' => $passwordHash,
             ':nama'     => $nama,
+            ':email'    => $data['email'] ?? null,
             ':active'   => isset($data['active']) ? (int) (bool) $data['active'] : 1
         ]);
         return (int) $this->db->lastInsertId();
@@ -65,6 +70,7 @@ class UserDao extends BaseDao {
             ':id_role'  => (int) $data['id_role'],
             ':username' => $data['username'],
             ':nama'     => $nama,
+            ':email'    => $data['email'] ?? null,
             ':active'   => isset($data['active']) ? (int) (bool) $data['active'] : 1
         ];
         if (isset($data['password']) && trim((string) $data['password']) !== '') {
@@ -73,12 +79,12 @@ class UserDao extends BaseDao {
             $params[':password'] = ($algo !== null && $algo !== 0) ? $rawPass : password_hash($rawPass, PASSWORD_BCRYPT);
             $sql = "UPDATE user
                     SET id_role = :id_role, username = :username, password = :password,
-                        nama = :nama, active = :active
+                        nama = :nama, email = :email, active = :active
                     WHERE id = :id";
         } else {
             $sql = "UPDATE user
                     SET id_role = :id_role, username = :username,
-                        nama = :nama, active = :active
+                        nama = :nama, email = :email, active = :active
                     WHERE id = :id";
         }
         $stmt = $this->db->prepare($sql);
