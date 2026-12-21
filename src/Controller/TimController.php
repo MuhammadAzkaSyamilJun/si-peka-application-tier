@@ -14,7 +14,10 @@ class TimController {
     }
 
     public function index(): void {
-        Response::json(true, 'Data tim berhasil dimuat', $this->service->getAll());
+        [$limit, $offset] = Request::pagination(500);
+        $search = $_GET['search'] ?? $_GET['q'] ?? null;
+        $search = is_string($search) ? trim($search) : null;
+        Response::json(true, 'Data tim berhasil dimuat', $this->service->getAll($limit, $offset, $search ?: null));
     }
 
     public function show(int $id): void {
