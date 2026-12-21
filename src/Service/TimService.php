@@ -8,8 +8,8 @@ class TimService extends BaseService {
         $this->dao = new TimDao();
     }
 
-    public function getAll(): array {
-        return $this->dao->findAllDetailed();
+    public function getAll(int $limit = 500, int $offset = 0, ?string $search = null): array {
+        return $this->dao->findAllDetailed($limit, $offset, $search);
     }
 
     public function create(array $data): int {

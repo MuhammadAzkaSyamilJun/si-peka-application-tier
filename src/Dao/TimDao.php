@@ -8,7 +8,17 @@ class TimDao extends BaseDao {
         return $this->findAllDetailed();
     }
 
-    public function findAllDetailed(): array {
+    public function findAllDetailed(int $limit = 500, int $offset = 0, ?string $search = null): array {
+        $whereSql = '';
+        $params = [];
+        if ($search !== null && trim($search) !== '') {
+            $kw = '%' . trim($search) . '%';
+            $whereSql = "WHERE t.nama_tim LIKE :kw1 OR t.singkatan_tim LIKE :kw2 OR t.kapten LIKE :kw3";
+            $params[':kw1'] = $kw;
+            $params[':kw2'] = $kw;
+            $params[':kw3'] = $kw;
+        }
+
         $sql = "SELECT t.id AS id_tim, t.id,
                        t.id_game AS id_cabang, t.id_game,
                        cg.singkatan AS nama_cabang, cg.singkatan AS singkatan_game, cg.nama_game,
@@ -18,8 +28,15 @@ class TimDao extends BaseDao {
                        t.kontak, t.status_bayar, t.active
                 FROM tim t
                 LEFT JOIN cabang_game cg ON t.id_game = cg.id
-                ORDER BY t.id ASC";
+                {$whereSql}
+                ORDER BY t.id DESC
+                LIMIT :limit OFFSET :offset";
         $stmt = $this->db->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val);
+        }
+        $stmt->bindValue(':limit', max(1, min(2000, $limit)), \PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), \PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll();
     }

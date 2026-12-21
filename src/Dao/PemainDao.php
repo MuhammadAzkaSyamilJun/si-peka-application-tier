@@ -8,15 +8,33 @@ class PemainDao extends BaseDao {
         return $this->findAllDetailed();
     }
 
-    public function findAllDetailed(): array {
+    public function findAllDetailed(int $limit = 500, int $offset = 0, ?string $search = null): array {
+        $whereSql = '';
+        $params = [];
+        if ($search !== null && trim($search) !== '') {
+            $kw = '%' . trim($search) . '%';
+            $whereSql = "WHERE p.nickname LIKE :kw1 OR p.nama_lengkap LIKE :kw2 OR p.role_ingame LIKE :kw3 OR t.nama_tim LIKE :kw4";
+            $params[':kw1'] = $kw;
+            $params[':kw2'] = $kw;
+            $params[':kw3'] = $kw;
+            $params[':kw4'] = $kw;
+        }
+
         $sql = "SELECT p.id AS id_pemain, p.id, p.id_tim, t.nama_tim, t.singkatan_tim,
                        p.nickname, p.nama_lengkap, p.role_ingame,
                        CASE WHEN p.is_inti = 1 THEN 'INTI' ELSE 'CADANGAN' END AS status_pemain,
                        p.is_inti
                 FROM pemain p
                 LEFT JOIN tim t ON p.id_tim = t.id
-                ORDER BY p.id ASC";
+                {$whereSql}
+                ORDER BY p.id DESC
+                LIMIT :limit OFFSET :offset";
         $stmt = $this->db->prepare($sql);
+        foreach ($params as $key => $val) {
+            $stmt->bindValue($key, $val);
+        }
+        $stmt->bindValue(':limit', max(1, min(2000, $limit)), \PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), \PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll();
     }
