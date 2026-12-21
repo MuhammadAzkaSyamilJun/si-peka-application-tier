@@ -9,8 +9,8 @@ use PDOException;
 class TimController {
     private TimService $service;
 
-    public function __construct() {
-        $this->service = new TimService();
+    public function __construct(?TimService $service = null) {
+        $this->service = $service ?? new TimService();
     }
 
     public function index(): void {
@@ -30,12 +30,7 @@ class TimController {
 
     public function store(): void {
         $data = Request::json();
-        $idGame = $data['id_cabang'] ?? $data['id_game'] ?? null;
-        $tag = trim((string) ($data['tag'] ?? $data['singkatan_tim'] ?? ''));
-        $kapten = trim((string) ($data['nama_kapten'] ?? $data['kapten'] ?? ''));
-        if (empty($idGame) || empty(trim((string) ($data['nama_tim'] ?? ''))) || $tag === '' || $kapten === '' || empty(trim((string) ($data['kontak'] ?? '')))) {
-            Response::json(false, 'Cabang game, nama tim, singkatan tim, kapten, dan kontak wajib diisi', null, 400);
-        }
+        $this->validateInput($data);
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Tim berhasil ditambahkan', ['id' => $id, 'id_tim' => $id], 201);
@@ -57,14 +52,27 @@ class TimController {
         $data['tag'] = $data['singkatan_tim'];
         $data['kapten'] = trim((string) ($input['nama_kapten'] ?? $input['kapten'] ?? $existing['kapten'] ?? ''));
         $data['nama_kapten'] = $data['kapten'];
-        if (empty($data['id_game']) || empty(trim((string) ($data['nama_tim'] ?? ''))) || $data['singkatan_tim'] === '' || $data['kapten'] === '' || empty(trim((string) ($data['kontak'] ?? '')))) {
-            Response::json(false, 'Cabang game, nama tim, singkatan tim, kapten, dan kontak wajib diisi', null, 400);
-        }
+        $this->validateInput($data);
         try {
             $this->service->update($id, $data);
             Response::json(true, 'Tim berhasil diperbarui', ['id' => $id, 'id_tim' => $id]);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui tim');
+        }
+    }
+
+    private function validateInput(array $data): void {
+        $idGame = $data['id_cabang'] ?? $data['id_game'] ?? null;
+        $tag = trim((string) ($data['tag'] ?? $data['singkatan_tim'] ?? ''));
+        $kapten = trim((string) ($data['nama_kapten'] ?? $data['kapten'] ?? ''));
+        if (
+            empty($idGame)
+            || empty(trim((string) ($data['nama_tim'] ?? '')))
+            || $tag === ''
+            || $kapten === ''
+            || empty(trim((string) ($data['kontak'] ?? '')))
+        ) {
+            Response::json(false, 'Cabang game, nama tim, singkatan tim, kapten, dan kontak wajib diisi', null, 400);
         }
     }
 
