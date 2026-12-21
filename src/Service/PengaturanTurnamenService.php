@@ -15,39 +15,33 @@ use Throwable;
  * Service untuk logika bisnis, validasi, dan orkestrasi transaksi Pengaturan Turnamen.
  */
 class PengaturanTurnamenService extends BaseService implements CrudServiceInterface {
-    private const DEFAULT_FASES = [
-        [
-            'nama_fase' => 'Regular Season (Liga)',
-            'tipe_fase' => 'LIGA',
-            'urutan'    => 1,
-            'status'    => 'BELUM_MULAI',
-        ],
-        [
-            'nama_fase' => 'Playoffs (Upper & Lower Bracket)',
-            'tipe_fase' => 'KNOCKOUT',
-            'urutan'    => 2,
-            'status'    => 'BELUM_MULAI',
-        ],
-    ];
-
     private FaseKompetisiDao $faseDao;
     private KlasemenDao $klasemenDao;
     private PertandinganDao $pertandinganDao;
+    private TurnamenFormatResolver $formatResolver;
 
     public function __construct(
         ?CrudRepositoryInterface $dao = null,
         ?FaseKompetisiDao $faseDao = null,
         ?KlasemenDao $klasemenDao = null,
-        ?PertandinganDao $pertandinganDao = null
+        ?PertandinganDao $pertandinganDao = null,
+        ?TurnamenFormatResolver $formatResolver = null
     ) {
         $this->dao = $dao ?? new PengaturanTurnamenDao();
         $this->faseDao = $faseDao ?? new FaseKompetisiDao();
         $this->klasemenDao = $klasemenDao ?? new KlasemenDao();
         $this->pertandinganDao = $pertandinganDao ?? new PertandinganDao();
+        $this->formatResolver = $formatResolver ?? new TurnamenFormatResolver();
     }
 
     public function getAll(int $limit = 100, int $offset = 0, ?int $idGame = null): array {
-        return $this->dao->findAllDetailed($limit, $offset, $idGame);
+        $rows = $this->dao->findAllDetailed($limit, $offset, $idGame);
+        return array_map(fn(array $row): array => $this->formatResolver->deriveMetadata($row), $rows);
+    }
+
+    public function getById(int $id): ?array {
+        $row = $this->dao->findById($id);
+        return $row ? $this->formatResolver->deriveMetadata($row) : null;
     }
 
     public function getFirstId(): ?int {
@@ -55,13 +49,17 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
     }
 
     public function create(array $data, ?array $defaultFases = null): int {
-        $this->validatePayload($data);
-        $fases = $defaultFases ?? self::DEFAULT_FASES;
-        $idGame = (int) ($data['id_game'] ?? $data['id_cabang']);
+        $data = $this->resolveGameIdIfNeeded($data);
+        $this->validateBasePayload($data);
+
+        $resolved = $this->formatResolver->resolve($data);
+        $payload = $resolved['payload'];
+        $fases = $defaultFases ?? $resolved['fases'];
+        $idGame = (int) ($payload['id_game'] ?? $payload['id_cabang']);
 
         $this->dao->beginTransaction();
         try {
-            $turnamenId = $this->dao->insert($data);
+            $turnamenId = $this->dao->insert($payload);
 
             $ligaFaseId = null;
             foreach ($fases as $fase) {
@@ -77,7 +75,7 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
                 }
             }
 
-            if ($ligaFaseId !== null) {
+            if ($resolved['seed_klasemen'] && $ligaFaseId !== null) {
                 $this->klasemenDao->seedByGameForFase($ligaFaseId, $idGame);
             }
 
@@ -94,7 +92,9 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
 
         $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'CREATE', 'id' => $turnamenId]);
         $this->broadcastRealtime('FASE_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
-        $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+        if ($resolved['seed_klasemen']) {
+            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+        }
         return $turnamenId;
     }
 
@@ -114,11 +114,13 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
             return false;
         }
 
+        $data = $this->resolveGameIdIfNeeded($data);
         $merged = array_merge($existing, $data);
-        $this->validatePayload($merged);
+        $this->validateBasePayload($merged);
+        $resolved = $this->formatResolver->resolve($merged);
 
         try {
-            $ok = $this->dao->update($id, $merged);
+            $ok = $this->dao->update($id, $resolved['payload']);
         } catch (PDOException $e) {
             error_log('[PengaturanTurnamenService::update] ' . $e->getMessage());
             throw $e;
@@ -159,7 +161,21 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
         return $ok;
     }
 
-    private function validatePayload(array $data): void {
+    private function resolveGameIdIfNeeded(array $data): array {
+        if (!empty($data['id_game']) || !empty($data['id_cabang'])) {
+            return $data;
+        }
+        $kodeGame = $data['game'] ?? $data['kode_game'] ?? $data['singkatan_game'] ?? null;
+        if ($kodeGame !== null && trim((string) $kodeGame) !== '') {
+            $resolvedId = $this->dao->findGameIdByCode((string) $kodeGame);
+            if ($resolvedId !== null) {
+                $data['id_game'] = $resolvedId;
+            }
+        }
+        return $data;
+    }
+
+    private function validateBasePayload(array $data): void {
         $idGame = $data['id_game'] ?? $data['id_cabang'] ?? null;
         if (!is_numeric($idGame) || (int) $idGame <= 0) {
             throw new InvalidArgumentException('ID game wajib diisi dan harus berupa angka positif');
@@ -170,11 +186,6 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
         foreach (['poin_menang', 'poin_seri', 'poin_kalah'] as $field) {
             if (isset($data[$field]) && (int) $data[$field] < 0) {
                 throw new InvalidArgumentException("{$field} tidak boleh bernilai negatif");
-            }
-        }
-        foreach (['bo_liga', 'bo_playoff', 'top_lolos_playoff'] as $field) {
-            if (isset($data[$field]) && (int) $data[$field] < 1) {
-                throw new InvalidArgumentException("{$field} minimal bernilai 1");
             }
         }
         if (isset($data['ws_port']) && ((int) $data['ws_port'] < 1 || (int) $data['ws_port'] > 65535)) {

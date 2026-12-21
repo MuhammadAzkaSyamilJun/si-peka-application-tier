@@ -11,8 +11,14 @@ class PengaturanTurnamenDao extends BaseDao implements CrudRepositoryInterface {
 
     private const BASE_SELECT = "SELECT pt.id AS id_pengaturan, pt.*,
                                         pt.id_game AS id_cabang,
+                                        pt.top_lolos_playoff AS top_playoff,
                                         cg.nama_game, cg.singkatan AS singkatan_game,
-                                        cg.singkatan AS nama_cabang
+                                        cg.singkatan AS nama_cabang,
+                                        (SELECT fk.nama_fase
+                                         FROM fase_kompetisi fk
+                                         WHERE fk.id_turnamen = pt.id AND fk.tipe_fase = 'KNOCKOUT'
+                                         ORDER BY fk.urutan ASC, fk.id ASC
+                                         LIMIT 1) AS knockout_nama_fase
                                  FROM pengaturan_turnamen pt
                                  JOIN cabang_game cg ON pt.id_game = cg.id";
 
@@ -45,6 +51,13 @@ class PengaturanTurnamenDao extends BaseDao implements CrudRepositoryInterface {
 
     public function findFirstId(): ?int {
         $val = $this->db->query("SELECT id FROM pengaturan_turnamen ORDER BY id ASC LIMIT 1")->fetchColumn();
+        return $val !== false ? (int) $val : null;
+    }
+
+    public function findGameIdByCode(string $kodeGame): ?int {
+        $stmt = $this->db->prepare("SELECT id FROM cabang_game WHERE UPPER(singkatan) = :kode LIMIT 1");
+        $stmt->execute([':kode' => strtoupper(trim($kodeGame))]);
+        $val = $stmt->fetchColumn();
         return $val !== false ? (int) $val : null;
     }
 
