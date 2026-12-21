@@ -1,6 +1,9 @@
 <?php
 namespace App\Service;
 
+use App\Contract\CrudRepositoryInterface;
+use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\KlasemenDao;
 use InvalidArgumentException;
 use PDOException;
@@ -8,9 +11,15 @@ use PDOException;
 /**
  * Service untuk logika bisnis dan kalkulasi poin Klasemen.
  */
-class KlasemenService extends BaseService {
-    public function __construct() {
-        $this->dao = new KlasemenDao();
+class KlasemenService extends BaseService implements CrudServiceInterface {
+    private RealtimeNotifierInterface $notifier;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?RealtimeNotifierInterface $notifier = null
+    ) {
+        $this->dao = $dao ?? new KlasemenDao();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(
@@ -33,7 +42,7 @@ class KlasemenService extends BaseService {
             throw $e;
         }
 
-        $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
+        $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
         return $id;
     }
 
@@ -61,16 +70,13 @@ class KlasemenService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
         }
         return $ok;
     }
 
     public function delete(int $id): bool {
-        if ($id <= 0) {
-            throw new InvalidArgumentException('ID klasemen harus lebih besar dari 0');
-        }
-        if (!$this->dao->findById($id)) {
+        if ($id <= 0 || !$this->dao->findById($id)) {
             return false;
         }
 
@@ -82,7 +88,7 @@ class KlasemenService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
     }

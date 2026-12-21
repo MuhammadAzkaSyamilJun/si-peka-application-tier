@@ -1,10 +1,12 @@
 <?php
 namespace App\Dao;
 
+use App\Contract\CrudRepositoryInterface;
+
 /**
  * DAO untuk akses data tabel klasemen dan pengambilan aturan poin turnamen.
  */
-class KlasemenDao extends BaseDao {
+class KlasemenDao extends BaseDao implements CrudRepositoryInterface {
     protected string $table = 'klasemen';
 
     private const BASE_SELECT = "SELECT k.id AS id_klasemen, k.*,
@@ -76,6 +78,27 @@ class KlasemenDao extends BaseDao {
         $stmt = $this->db->prepare($sql);
         $stmt->execute($this->buildWriteParams($data));
         return (int) $this->db->lastInsertId();
+    }
+
+    public function seedByGameForFase(int $idFase, int $idGame): int {
+        $sql = "INSERT INTO klasemen (id_fase, id_tim, main, menang, kalah, game_win, game_lose, poin)
+                SELECT :id_fase, t.id, 0, 0, 0, 0, 0, 0
+                FROM tim t
+                WHERE t.id_game = :id_game AND t.active = 1";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':id_fase' => $idFase,
+            ':id_game' => $idGame,
+        ]);
+        return $stmt->rowCount();
+    }
+
+    public function deleteByTurnamen(int $idTurnamen): bool {
+        $sql = "DELETE k FROM klasemen k
+                JOIN fase_kompetisi fk ON k.id_fase = fk.id
+                WHERE fk.id_turnamen = :id_turnamen";
+        $stmt = $this->db->prepare($sql);
+        return $stmt->execute([':id_turnamen' => $idTurnamen]);
     }
 
     public function update(int $id, array $data): bool {

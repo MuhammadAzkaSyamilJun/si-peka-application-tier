@@ -1,16 +1,18 @@
 <?php
 namespace App\Controller;
 
+use App\Contract\CrudServiceInterface;
 use App\Core\Request;
 use App\Core\Response;
 use App\Service\PengaturanTurnamenService;
+use InvalidArgumentException;
 use PDOException;
 
 class PengaturanTurnamenController {
-    private PengaturanTurnamenService $service;
+    private CrudServiceInterface $service;
 
-    public function __construct() {
-        $this->service = new PengaturanTurnamenService();
+    public function __construct(?CrudServiceInterface $service = null) {
+        $this->service = $service ?? new PengaturanTurnamenService();
     }
 
     public function index(): void {
@@ -34,10 +36,11 @@ class PengaturanTurnamenController {
 
     public function store(): void {
         $data = Request::jsonBody();
-        $this->validatePayload($data);
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Pengaturan turnamen berhasil ditambahkan', ['id' => $id, 'id_pengaturan' => $id], 201);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menambahkan pengaturan turnamen');
         }
@@ -53,15 +56,15 @@ class PengaturanTurnamenController {
             Response::json(false, 'Data pengaturan turnamen tidak ditemukan', null, 404);
         }
 
-        $existing = $this->service->getById($resolvedId);
-        if (!$existing) {
+        if (!$this->service->getById($resolvedId)) {
             Response::json(false, 'Data pengaturan turnamen tidak ditemukan', null, 404);
         }
 
-        $this->validatePayload(array_merge($existing, $data));
         try {
             $this->service->update($resolvedId, $data);
             Response::json(true, 'Pengaturan turnamen berhasil diperbarui', ['id' => $resolvedId, 'id_pengaturan' => $resolvedId]);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui pengaturan turnamen');
         }
@@ -84,13 +87,6 @@ class PengaturanTurnamenController {
             Response::json(true, 'Pengaturan turnamen berhasil dihapus');
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menghapus pengaturan turnamen');
-        }
-    }
-
-    private function validatePayload(array $data): void {
-        $idGame = $data['id_game'] ?? $data['id_cabang'] ?? null;
-        if (!is_numeric($idGame) || (int) $idGame <= 0 || trim((string) ($data['nama_turnamen'] ?? '')) === '') {
-            Response::json(false, 'ID game dan nama turnamen wajib diisi', null, 400);
         }
     }
 }

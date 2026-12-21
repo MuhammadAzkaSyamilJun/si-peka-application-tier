@@ -1,6 +1,9 @@
 <?php
 namespace App\Service;
 
+use App\Contract\CrudRepositoryInterface;
+use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\FaseKompetisiDao;
 use InvalidArgumentException;
 use PDOException;
@@ -8,12 +11,18 @@ use PDOException;
 /**
  * Service untuk logika bisnis dan validasi Fase Kompetisi.
  */
-class FaseKompetisiService extends BaseService {
+class FaseKompetisiService extends BaseService implements CrudServiceInterface {
     private const VALID_TIPE = ['LIGA', 'KNOCKOUT'];
     private const VALID_STATUS = ['BELUM_MULAI', 'BERLANGSUNG', 'SELESAI'];
 
-    public function __construct() {
-        $this->dao = new FaseKompetisiDao();
+    private RealtimeNotifierInterface $notifier;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?RealtimeNotifierInterface $notifier = null
+    ) {
+        $this->dao = $dao ?? new FaseKompetisiDao();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(
@@ -35,7 +44,7 @@ class FaseKompetisiService extends BaseService {
             throw $e;
         }
 
-        $this->broadcastRealtime('FASE_UPDATED', ['action' => 'CREATE', 'id' => $id]);
+        $this->notifier->notify('FASE_UPDATED', ['action' => 'CREATE', 'id' => $id]);
         return $id;
     }
 
@@ -59,16 +68,13 @@ class FaseKompetisiService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('FASE_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
+            $this->notifier->notify('FASE_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
         }
         return $ok;
     }
 
     public function delete(int $id): bool {
-        if ($id <= 0) {
-            throw new InvalidArgumentException('ID fase kompetisi harus lebih besar dari 0');
-        }
-        if (!$this->dao->findById($id)) {
+        if ($id <= 0 || !$this->dao->findById($id)) {
             return false;
         }
 
@@ -80,7 +86,7 @@ class FaseKompetisiService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('FASE_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('FASE_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
     }

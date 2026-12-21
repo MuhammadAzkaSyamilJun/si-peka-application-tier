@@ -1,18 +1,18 @@
 <?php
 namespace App\Controller;
 
+use App\Contract\CrudServiceInterface;
 use App\Core\Request;
 use App\Core\Response;
 use App\Service\FaseKompetisiService;
+use InvalidArgumentException;
 use PDOException;
 
 class FaseKompetisiController {
-    private FaseKompetisiService $service;
-    private const VALID_TIPE = ['LIGA', 'KNOCKOUT'];
-    private const VALID_STATUS = ['BELUM_MULAI', 'BERLANGSUNG', 'SELESAI'];
+    private CrudServiceInterface $service;
 
-    public function __construct() {
-        $this->service = new FaseKompetisiService();
+    public function __construct(?CrudServiceInterface $service = null) {
+        $this->service = $service ?? new FaseKompetisiService();
     }
 
     public function index(): void {
@@ -38,10 +38,11 @@ class FaseKompetisiController {
 
     public function store(): void {
         $data = Request::jsonBody();
-        $this->validatePayload($data);
         try {
             $id = $this->service->create($data);
             Response::json(true, 'Fase kompetisi berhasil ditambahkan', ['id' => $id, 'id_fase' => $id], 201);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menambahkan fase kompetisi');
         }
@@ -54,15 +55,15 @@ class FaseKompetisiController {
             Response::json(false, 'ID fase kompetisi wajib diisi', null, 400);
         }
 
-        $existing = $this->service->getById($resolvedId);
-        if (!$existing) {
+        if (!$this->service->getById($resolvedId)) {
             Response::json(false, 'Data fase kompetisi tidak ditemukan', null, 404);
         }
 
-        $this->validatePayload(array_merge($existing, $data));
         try {
             $this->service->update($resolvedId, $data);
             Response::json(true, 'Fase kompetisi berhasil diperbarui', ['id' => $resolvedId, 'id_fase' => $resolvedId]);
+        } catch (InvalidArgumentException $e) {
+            Response::json(false, $e->getMessage(), null, 400);
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal memperbarui fase kompetisi');
         }
@@ -81,20 +82,6 @@ class FaseKompetisiController {
             Response::json(true, 'Fase kompetisi berhasil dihapus');
         } catch (PDOException $e) {
             Response::databaseError($e, 'Gagal menghapus fase kompetisi');
-        }
-    }
-
-    private function validatePayload(array $data): void {
-        if (empty($data['id_turnamen']) || empty(trim((string) ($data['nama_fase'] ?? ''))) || empty($data['tipe_fase'])) {
-            Response::json(false, 'ID turnamen, nama fase, dan tipe fase wajib diisi', null, 400);
-        }
-        $tipe = strtoupper((string) $data['tipe_fase']);
-        if (!in_array($tipe, self::VALID_TIPE, true)) {
-            Response::json(false, 'Tipe fase harus LIGA atau KNOCKOUT', null, 400);
-        }
-        $status = strtoupper((string) ($data['status'] ?? 'BELUM_MULAI'));
-        if (!in_array($status, self::VALID_STATUS, true)) {
-            Response::json(false, 'Status fase harus BELUM_MULAI, BERLANGSUNG, atau SELESAI', null, 400);
         }
     }
 }

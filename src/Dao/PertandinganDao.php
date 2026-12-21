@@ -1,10 +1,12 @@
 <?php
 namespace App\Dao;
 
+use App\Contract\CrudRepositoryInterface;
+
 /**
  * DAO untuk akses data tabel pertandingan dengan dukungan pagination untuk dataset besar.
  */
-class PertandinganDao extends BaseDao {
+class PertandinganDao extends BaseDao implements CrudRepositoryInterface {
     protected string $table = 'pertandingan';
 
     private const BASE_SELECT = "SELECT p.id AS id_pertandingan, p.*,
@@ -106,6 +108,17 @@ class PertandinganDao extends BaseDao {
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
         return $row ?: null;
+    }
+
+    public function existsByTurnamen(int $idTurnamen): bool {
+        $sql = "SELECT 1
+                FROM pertandingan p
+                JOIN fase_kompetisi fk ON p.id_fase = fk.id
+                WHERE fk.id_turnamen = :id_turnamen
+                LIMIT 1";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':id_turnamen' => $idTurnamen]);
+        return (bool) $stmt->fetchColumn();
     }
 
     public function insert(array $data): int {

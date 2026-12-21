@@ -1,6 +1,9 @@
 <?php
 namespace App\Service;
 
+use App\Contract\CrudRepositoryInterface;
+use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\PertandinganDao;
 use InvalidArgumentException;
 use PDOException;
@@ -8,11 +11,17 @@ use PDOException;
 /**
  * Service untuk logika bisnis pertandingan, penentuan pemenang, dan live score broadcast.
  */
-class PertandinganService extends BaseService {
+class PertandinganService extends BaseService implements CrudServiceInterface {
     private const VALID_STATUS = ['TERJADWAL', 'LIVE', 'SELESAI'];
 
-    public function __construct() {
-        $this->dao = new PertandinganDao();
+    private RealtimeNotifierInterface $notifier;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?RealtimeNotifierInterface $notifier = null
+    ) {
+        $this->dao = $dao ?? new PertandinganDao();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(
@@ -37,7 +46,7 @@ class PertandinganService extends BaseService {
             throw $e;
         }
 
-        $this->broadcastRealtime('PERTANDINGAN_UPDATED', [
+        $this->notifier->notify('PERTANDINGAN_UPDATED', [
             'action'       => 'CREATE',
             'id'           => $id,
             'status_match' => strtoupper($data['status_match'] ?? 'TERJADWAL'),
@@ -69,7 +78,7 @@ class PertandinganService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PERTANDINGAN_UPDATED', [
+            $this->notifier->notify('PERTANDINGAN_UPDATED', [
                 'action'       => 'UPDATE',
                 'id'           => $id,
                 'skor_a'       => (int) ($merged['skor_a'] ?? 0),
@@ -82,10 +91,7 @@ class PertandinganService extends BaseService {
     }
 
     public function delete(int $id): bool {
-        if ($id <= 0) {
-            throw new InvalidArgumentException('ID pertandingan harus lebih besar dari 0');
-        }
-        if (!$this->dao->findById($id)) {
+        if ($id <= 0 || !$this->dao->findById($id)) {
             return false;
         }
 
@@ -97,7 +103,7 @@ class PertandinganService extends BaseService {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PERTANDINGAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('PERTANDINGAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
     }
