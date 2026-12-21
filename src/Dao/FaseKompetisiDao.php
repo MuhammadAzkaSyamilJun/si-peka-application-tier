@@ -1,10 +1,12 @@
 <?php
 namespace App\Dao;
 
+use App\Contract\CrudRepositoryInterface;
+
 /**
  * DAO untuk akses data tabel fase_kompetisi.
  */
-class FaseKompetisiDao extends BaseDao {
+class FaseKompetisiDao extends BaseDao implements CrudRepositoryInterface {
     protected string $table = 'fase_kompetisi';
 
     private const BASE_SELECT = "SELECT fk.id AS id_fase, fk.*,
@@ -87,5 +89,10 @@ class FaseKompetisiDao extends BaseDao {
             ':urutan'      => (int) ($data['urutan'] ?? 1),
             ':status'      => strtoupper($data['status'] ?? 'BELUM_MULAI'),
         ]);
+    }
+
+    public function deleteByTurnamen(int $idTurnamen): bool {
+        $stmt = $this->db->prepare("DELETE FROM {$this->table} WHERE id_turnamen = :id_turnamen");
+        return $stmt->execute([':id_turnamen' => $idTurnamen]);
     }
 }
