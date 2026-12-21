@@ -3,6 +3,7 @@ namespace App\Service;
 
 use App\Contract\CrudRepositoryInterface;
 use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\PertandinganDao;
 use InvalidArgumentException;
 use PDOException;
@@ -13,8 +14,14 @@ use PDOException;
 class PertandinganService extends BaseService implements CrudServiceInterface {
     private const VALID_STATUS = ['TERJADWAL', 'LIVE', 'SELESAI'];
 
-    public function __construct(?CrudRepositoryInterface $dao = null) {
+    private RealtimeNotifierInterface $notifier;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?RealtimeNotifierInterface $notifier = null
+    ) {
         $this->dao = $dao ?? new PertandinganDao();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(
@@ -39,7 +46,7 @@ class PertandinganService extends BaseService implements CrudServiceInterface {
             throw $e;
         }
 
-        $this->broadcastRealtime('PERTANDINGAN_UPDATED', [
+        $this->notifier->notify('PERTANDINGAN_UPDATED', [
             'action'       => 'CREATE',
             'id'           => $id,
             'status_match' => strtoupper($data['status_match'] ?? 'TERJADWAL'),
@@ -71,7 +78,7 @@ class PertandinganService extends BaseService implements CrudServiceInterface {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PERTANDINGAN_UPDATED', [
+            $this->notifier->notify('PERTANDINGAN_UPDATED', [
                 'action'       => 'UPDATE',
                 'id'           => $id,
                 'skor_a'       => (int) ($merged['skor_a'] ?? 0),
@@ -96,7 +103,7 @@ class PertandinganService extends BaseService implements CrudServiceInterface {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PERTANDINGAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('PERTANDINGAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
     }

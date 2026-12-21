@@ -3,6 +3,7 @@ namespace App\Service;
 
 use App\Contract\CrudRepositoryInterface;
 use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\FaseKompetisiDao;
 use App\Dao\KlasemenDao;
 use App\Dao\PengaturanTurnamenDao;
@@ -19,19 +20,22 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
     private KlasemenDao $klasemenDao;
     private PertandinganDao $pertandinganDao;
     private TurnamenFormatResolver $formatResolver;
+    private RealtimeNotifierInterface $notifier;
 
     public function __construct(
         ?CrudRepositoryInterface $dao = null,
         ?FaseKompetisiDao $faseDao = null,
         ?KlasemenDao $klasemenDao = null,
         ?PertandinganDao $pertandinganDao = null,
-        ?TurnamenFormatResolver $formatResolver = null
+        ?TurnamenFormatResolver $formatResolver = null,
+        ?RealtimeNotifierInterface $notifier = null
     ) {
         $this->dao = $dao ?? new PengaturanTurnamenDao();
         $this->faseDao = $faseDao ?? new FaseKompetisiDao();
         $this->klasemenDao = $klasemenDao ?? new KlasemenDao();
         $this->pertandinganDao = $pertandinganDao ?? new PertandinganDao();
         $this->formatResolver = $formatResolver ?? new TurnamenFormatResolver();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(int $limit = 100, int $offset = 0, ?int $idGame = null): array {
@@ -90,10 +94,10 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
             throw $e;
         }
 
-        $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'CREATE', 'id' => $turnamenId]);
-        $this->broadcastRealtime('FASE_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+        $this->notifier->notify('PENGATURAN_UPDATED', ['action' => 'CREATE', 'id' => $turnamenId]);
+        $this->notifier->notify('FASE_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
         if ($resolved['seed_klasemen']) {
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id_turnamen' => $turnamenId]);
         }
         return $turnamenId;
     }
@@ -127,7 +131,7 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
+            $this->notifier->notify('PENGATURAN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
         }
         return $ok;
     }
@@ -154,9 +158,9 @@ class PengaturanTurnamenService extends BaseService implements CrudServiceInterf
         }
 
         if ($ok) {
-            $this->broadcastRealtime('PENGATURAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
-            $this->broadcastRealtime('FASE_UPDATED', ['action' => 'DELETE', 'id_turnamen' => $id]);
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id_turnamen' => $id]);
+            $this->notifier->notify('PENGATURAN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('FASE_UPDATED', ['action' => 'DELETE', 'id_turnamen' => $id]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id_turnamen' => $id]);
         }
         return $ok;
     }

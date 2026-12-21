@@ -3,6 +3,7 @@ namespace App\Service;
 
 use App\Contract\CrudRepositoryInterface;
 use App\Contract\CrudServiceInterface;
+use App\Contract\RealtimeNotifierInterface;
 use App\Dao\KlasemenDao;
 use InvalidArgumentException;
 use PDOException;
@@ -11,8 +12,14 @@ use PDOException;
  * Service untuk logika bisnis dan kalkulasi poin Klasemen.
  */
 class KlasemenService extends BaseService implements CrudServiceInterface {
-    public function __construct(?CrudRepositoryInterface $dao = null) {
+    private RealtimeNotifierInterface $notifier;
+
+    public function __construct(
+        ?CrudRepositoryInterface $dao = null,
+        ?RealtimeNotifierInterface $notifier = null
+    ) {
         $this->dao = $dao ?? new KlasemenDao();
+        $this->notifier = $notifier ?? new WebSocketNotifier();
     }
 
     public function getAll(
@@ -35,7 +42,7 @@ class KlasemenService extends BaseService implements CrudServiceInterface {
             throw $e;
         }
 
-        $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
+        $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'CREATE', 'id' => $id]);
         return $id;
     }
 
@@ -63,7 +70,7 @@ class KlasemenService extends BaseService implements CrudServiceInterface {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'UPDATE', 'id' => $id]);
         }
         return $ok;
     }
@@ -81,7 +88,7 @@ class KlasemenService extends BaseService implements CrudServiceInterface {
         }
 
         if ($ok) {
-            $this->broadcastRealtime('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
+            $this->notifier->notify('KLASEMEN_UPDATED', ['action' => 'DELETE', 'id' => $id]);
         }
         return $ok;
     }
